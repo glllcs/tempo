@@ -142,7 +142,7 @@ let tt;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show'
 const vib=()=>{try{navigator.vibrate?.(8)}catch(e){}};
 
 /* áudio — ignora a chave de silencioso do iPhone */
-let ctx=null,gain=null,silent=null;
+let ctx=null,gain=null,silent=null,wantMic=false,stream=null;
 function silentWav(){
   const sr=8000,n=sr/2,b=new ArrayBuffer(44+n*2),v=new DataView(b);
   const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
@@ -151,9 +151,11 @@ function silentWav(){
   return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
 }
 function ensureCtx(){
-  try{if(navigator.audioSession)navigator.audioSession.type=stream?'play-and-record':'playback'}catch(e){}
-  if(!silent){silent=new Audio(silentWav());silent.loop=true;silent.setAttribute('playsinline','');silent.volume=.01}
-  silent.play().catch(()=>{});
+  try{if(navigator.audioSession)navigator.audioSession.type=(stream||wantMic)?'play-and-record':'playback'}catch(e){}
+  if(!stream&&!wantMic){
+    if(!silent){silent=new Audio(silentWav());silent.loop=true;silent.setAttribute('playsinline','');silent.volume=.01}
+    silent.play().catch(()=>{});
+  }else if(silent)silent.pause();
   if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;ctx=new AC();gain=ctx.createGain();gain.connect(ctx.destination)}
   gain.gain.value=(st.vol/100)**1.5;
   if(ctx.state!=='running')ctx.resume();
@@ -301,22 +303,33 @@ chips('tmode',null,'tmode',String,()=>{last=[];showPitch(null)});
   $('gsvg').innerHTML=`<path d="M${a1x} ${a1y}A${GR+9} ${GR+9} 0 0 1 ${a2x} ${a2y}" stroke="var(--ok)" stroke-width="5" fill="none" stroke-linecap="round"/>${t}
   <g id="needle" style="transform-origin:${GC}px ${GY}px"><line x1="${GC}" y1="${GY-56}" x2="${GC}" y2="${GY-GR+2}" stroke="var(--acc)" stroke-width="3.5" stroke-linecap="round"/></g>`;
 }
-let stream=null,an=null,buf=null,last=[];
+let an=null,buf=null,last=[];
 const MIC_ON='<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>';
 const MIC_OFF=MIC_ON+'<path d="M3 3l18 18"/>';
 $('micIco').innerHTML=MIC_ON;
 async function startMic(){
-  if(!navigator.mediaDevices?.getUserMedia){micFail();return}
+  if(!navigator.mediaDevices?.getUserMedia){micFail('Microfone indisponível neste navegador');return}
+  stopTone();wantMic=true;
+  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch(e){}
+  if(silent)silent.pause();
   try{
-    stopTone();
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+  }catch(e){
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e2){
+      wantMic=false;stream=null;
+      const n=e2.name||e.name;
+      micFail(n==='NotAllowedError'?'Permissão do microfone negada':n==='NotFoundError'?'Nenhum microfone encontrado':n==='NotReadableError'?'Microfone em uso por outro app':'Erro no microfone: '+n);
+      return;
+    }
+  }
+  try{
     ensureCtx();
     const src=ctx.createMediaStreamSource(stream);an=ctx.createAnalyser();an.fftSize=4096;src.connect(an);
     buf=new Float32Array(an.fftSize);$('mic').classList.add('live');$('mic').classList.remove('off');$('micIco').innerHTML=MIC_ON;
-  }catch(e){stream=null;micFail()}
+  }catch(e){stopMic();micFail('Erro no áudio: '+(e.name||e))}
 }
-function micFail(){$('mic').classList.add('off');$('micIco').innerHTML=MIC_OFF;toast('Microfone bloqueado neste app')}
-function stopMic(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;an=null}$('mic').classList.remove('live');showPitch(null);idleAudio()}
+function micFail(m){$('mic').classList.add('off');$('micIco').innerHTML=MIC_OFF;toast(m)}
+function stopMic(){wantMic=false;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;an=null}$('mic').classList.remove('live');showPitch(null);idleAudio()}
 $('mic').onclick=()=>{vib();stream?stopMic():startMic()};
 
 function detect(buf,sr){
