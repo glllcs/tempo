@@ -222,7 +222,7 @@ body.rh main{height:100dvh;min-height:0}
   <div class="grab" data-close></div>
   <div class="srow"><input id="nameIn" placeholder="Nome do ritmo" maxlength="60" autocomplete="off"><button id="saveB" class="pri">Salvar</button></div>
   <div class="srow2"><button id="newB">Novo</button><button id="pasteB">Colar</button>
-    <label class="pri photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ler partitura<input type="file" id="photoIn" accept="image/*" multiple></label></div>
+    <label class="pri photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ler partitura<input type="file" id="photoIn" accept="image/*,application/pdf,.pdf" multiple></label></div>
   <div id="pasteBox" hidden><textarea id="pasteIn" rows="4" placeholder="Cole aqui o ritmo copiado"></textarea><button id="importB" class="pri wide">Importar</button></div>
   <div id="omr" hidden>
     <div class="thumbs" id="thumbs"></div>
@@ -835,10 +835,36 @@ function shrink(file){return new Promise((ok,no)=>{
     URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):no(new Error('img')),'image/jpeg',.85)};
   im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('img'))};im.src=u;
 })}
+const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+let pdfP=null;
+function loadScript(u){return new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=u;sc.onload=ok;sc.onerror=()=>no(new Error('Não consegui carregar o leitor de PDF'));document.head.appendChild(sc)})}
+function loadPdf(){return pdfP||(pdfP=loadScript(PDFJS+'pdf.worker.min.js').then(()=>loadScript(PDFJS+'pdf.min.js')).then(()=>window.pdfjsLib).catch(e=>{pdfP=null;throw e}))}
+async function pdfPages(file){
+  const lib=await loadPdf();
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+  const out=[];
+  for(let i=1;i<=doc.numPages&&pages.length+out.length<10;i++){
+    const pg=await doc.getPage(i),v1=pg.getViewport({scale:1}),k=Math.min(3,1800/Math.max(v1.width,v1.height)),v=pg.getViewport({scale:k});
+    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    await pg.render({canvasContext:g,viewport:v}).promise;
+    out.push(await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('pdf')),'image/jpeg',.85)));
+    $('readB').textContent=`PDF: página ${i} de ${doc.numPages}`;
+  }
+  if(doc.numPages>out.length)toast(`Usei ${out.length} de ${doc.numPages} páginas (máx. 10)`);
+  return out;
+}
 $('photoIn').onchange=async e=>{
   const fs=[...e.target.files];e.target.value='';
-  for(const f of fs){if(pages.length>=10)break;try{const b=await shrink(f);pages.push({blob:b,url:URL.createObjectURL(b)})}catch(err){toast('Não consegui abrir uma imagem')}}
-  renderOmr();
+  $('omr').hidden=false;const rb=$('readB');rb.disabled=true;rb.textContent='Abrindo…';
+  for(const f of fs){
+    if(pages.length>=10){toast('Máximo de 10 páginas');break}
+    try{
+      if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){for(const b of await pdfPages(f))pages.push({blob:b,url:URL.createObjectURL(b)})}
+      else{const b=await shrink(f);pages.push({blob:b,url:URL.createObjectURL(b)})}
+    }catch(err){toast(err.message&&err.message.length>12?err.message:'Não consegui abrir um arquivo')}
+  }
+  rb.disabled=false;rb.textContent='Criar ritmo';renderOmr();
 };
 const VOICE={top:'the MELODY: the top voice only (stems up in two-voice guitar writing). Where the top voice rests while other voices sound, write rests.',
   bass:'the BASS: the lowest voice only (stems down in two-voice guitar writing). Where the bass rests, write rests.',
