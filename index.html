@@ -102,7 +102,10 @@ body.rh main{height:100dvh;min-height:0}
 .sheet.open .back{opacity:1}.sheet.open .panel{transform:none}
 .grab{width:44px;height:5px;border-radius:3px;background:var(--ring);margin:4px auto 2px;cursor:pointer}
 .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
-.srow2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}
+.srow2{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px}
+#pasteBox{display:flex;flex-direction:column;gap:8px}
+#pasteBox textarea{width:100%;border:0;border-radius:14px;background:var(--sf);color:var(--ink);font:500 15px/1.4 ui-monospace,Menlo,monospace;padding:12px;resize:vertical;-webkit-user-select:text;user-select:text}
+#pasteBox textarea:focus-visible{outline:3px solid var(--acc)}
 .sheet input[type=text],.sheet input:not([type]),.sheet input[type=password]{width:100%;min-height:48px;border-radius:14px;border:0;background:var(--sf);color:var(--ink);font:600 16px Manrope,system-ui,sans-serif;padding:0 14px}
 .sheet input:focus-visible{outline:3px solid var(--acc)}
 .pri{background:var(--acc);color:#fff;border-radius:14px;min-height:48px;padding:0 16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
@@ -118,7 +121,8 @@ body.rh main{height:100dvh;min-height:0}
 .th span{position:absolute;left:6px;bottom:6px;background:#000a;color:#fff;font-size:12px;border-radius:8px;padding:1px 7px}
 .th .x{position:absolute;right:4px;top:4px;width:28px;min-height:28px;height:28px;border-radius:50%;padding:0;background:#000a;color:#fff;font-size:18px;line-height:1}
 .libh{font-size:13px;color:var(--mute);margin-top:4px}
-.li{display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:6px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) 52px 52px;gap:6px}
+.li .cp{display:grid;place-items:center;color:var(--mute);padding:0}.li .cp svg{width:20px;height:20px}
 .li .lo{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;min-height:58px;gap:2px}
 .li .lo b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .li .lo small{font-size:12px;color:var(--mute);font-weight:600}
@@ -217,8 +221,9 @@ body.rh main{height:100dvh;min-height:0}
 <div class="panel" role="dialog" aria-label="Meus ritmos">
   <div class="grab" data-close></div>
   <div class="srow"><input id="nameIn" placeholder="Nome do ritmo" maxlength="60" autocomplete="off"><button id="saveB" class="pri">Salvar</button></div>
-  <div class="srow2"><button id="newB">Novo</button>
+  <div class="srow2"><button id="newB">Novo</button><button id="pasteB">Colar</button>
     <label class="pri photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Ler partitura<input type="file" id="photoIn" accept="image/*" multiple></label></div>
+  <div id="pasteBox" hidden><textarea id="pasteIn" rows="4" placeholder="Cole aqui o ritmo copiado"></textarea><button id="importB" class="pri wide">Importar</button></div>
   <div id="omr" hidden>
     <div class="thumbs" id="thumbs"></div>
     <div class="chips" id="voice"><button data-v="top">Melodia</button><button data-v="bass">Baixo</button><button data-v="all">Tudo</button></div>
@@ -779,7 +784,7 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 if(!Array.isArray(st.saved))st.saved=[];
 st.voice=st.voice||'top';
 const toTok=n=>(n.r?'r':'')+n.v+(n.dot?'.':'')+(n.tri?'t':'')+(n.tie?'~':'');
-function openSheet(){$('nameIn').value=st.rname||'';renderLib();renderOmr();$('sheet').hidden=false;requestAnimationFrame(()=>$('sheet').classList.add('open'))}
+function openSheet(){$('nameIn').value=st.rname||'';$('pasteBox').hidden=true;renderLib();renderOmr();$('sheet').hidden=false;requestAnimationFrame(()=>$('sheet').classList.add('open'))}
 function closeSheet(){$('sheet').classList.remove('open');setTimeout(()=>$('sheet').hidden=true,220)}
 $('openLib').onclick=()=>{vib();openSheet()};
 $('sheet').addEventListener('click',e=>{if(e.target.dataset.close!==undefined)closeSheet()});
@@ -788,12 +793,13 @@ function renderLib(){
   if(!st.saved.length){L.innerHTML='<div class="none">—</div>';return}
   L.innerHTML=st.saved.slice().sort((a,b)=>b.at-a.at).map(x=>{
     const n=layoutOf(x).length;
-    return `<div class="li${x.id===st.rid?' cur':''}" data-id="${esc(x.id)}"><button class="lo"><b>${esc(x.name)}</b><small>${esc(x.meter)} · ${n} comp. · ${x.bpm} BPM</small></button><button class="del" aria-label="Excluir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button></div>`}).join('');
+    return `<div class="li${x.id===st.rid?' cur':''}" data-id="${esc(x.id)}"><button class="lo"><b>${esc(x.name)}</b><small>${esc(x.meter)} · ${n} comp. · ${x.bpm} BPM</small></button><button class="cp" aria-label="Copiar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg></button><button class="del" aria-label="Excluir"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg></button></div>`}).join('');
 }
 function layoutOf(x){const s={rmeter:st.rmeter,ana:st.ana,rhythm:st.rhythm};st.rmeter=x.meter;st.ana=x.ana;st.rhythm=parse(x.rh);const l=layout();Object.assign(st,s);return l}
 let delArm={};
 $('lib').onclick=e=>{
   const row=e.target.closest('.li');if(!row)return;const id=row.dataset.id,x=st.saved.find(y=>y.id===id);if(!x)return;vib();
+  if(e.target.closest('.cp')){copyText(exportText(x));return}
   if(e.target.closest('.del')){
     if(Date.now()-(delArm[id]||0)<2500){st.saved=st.saved.filter(y=>y.id!==id);if(st.rid===id)st.rid=null;save();renderLib()}
     else{delArm[id]=Date.now();e.target.closest('.del').classList.add('warn');setTimeout(()=>e.target.closest('.del')?.classList.remove('warn'),2500)}
@@ -883,6 +889,43 @@ function applyScore(o){
   st.rmeter=m.k;st.ana=ana;st.rhythm=out;st.rid=null;st.rname=(o.title&&String(o.title).slice(0,60))||'Partitura';
   return{n:o.measures.length,fixed,unc:(o.uncertain||[]).filter(Number.isInteger)};
 }
+
+function exportText(x){
+  const lay=layoutOf(x),toks=parse(x.rh).map(toTok);
+  const bars=lay.map(m=>m.notes.map(o=>toks[o.i]).join(' ')).join(' | ');
+  return `Tempo: ${x.name}\n${x.meter} · anac. ${x.ana||0} · ${x.bpm} BPM\n${bars}`;
+}
+function copyText(t){
+  const done=()=>toast('Copiado');
+  const fallback=()=>{$('pasteBox').hidden=false;const a=$('pasteIn');a.value=t;a.focus();a.select();try{document.execCommand('copy')&&done()}catch(e){toast('Selecione e copie o texto')}};
+  try{navigator.clipboard.writeText(t).then(done,fallback)}catch(e){fallback()}
+}
+function importText(t){
+  t=String(t||'').trim();if(!t){toast('Nada para importar');return}
+  const lines=t.split(/\n+/).map(l=>l.trim()).filter(Boolean);
+  const meta=lines.find(l=>/\d+\/\d+/.test(l)&&/bpm|anac/i.test(l))||'';
+  const body=lines.filter(l=>l!==meta&&!/^tempo:/i.test(l)).join(' | ');
+  const nameL=lines.find(l=>/^tempo:/i.test(l));
+  const meter=(meta.match(/\b(\d{1,2}\/\d)\b/)||[])[1]||'4/4';
+  const ana=+((meta.match(/anac\.?\s*(\d+)/i)||[])[1]||0);
+  const bpm=+((meta.match(/(\d+)\s*bpm/i)||[])[1]||st.rbpm);
+  const measures=body.split('|').map(x=>x.trim()).filter(Boolean);
+  if(!measures.length||!measures.some(m=>parse(m).length)){toast('Texto não reconhecido');return}
+  try{
+    applyScore({title:nameL?nameL.replace(/^tempo:\s*/i,''):'Importado',meter,anacrusis_beats:ana,measures});
+    st.rbpm=Math.max(30,Math.min(220,bpm||60));
+    const id='r'+Date.now().toString(36);
+    st.saved.push({id,name:st.rname,meter:st.rmeter,ana:st.ana,bpm:st.rbpm,rh:st.rhythm.map(toTok).join(' '),at:Date.now()});
+    st.rid=id;save();rstop();selM=-1;syncR();
+    $('pasteIn').value='';$('pasteBox').hidden=true;closeSheet();toast('Importado: '+st.rname);
+  }catch(e){toast(e.message||'Texto não reconhecido')}
+}
+$('pasteB').onclick=async()=>{
+  vib();
+  try{const t=await navigator.clipboard.readText();if(t&&/\|| [whqes]/.test(t)){importText(t);return}}catch(e){}
+  $('pasteBox').hidden=false;$('pasteIn').focus();
+};
+$('importB').onclick=()=>{vib();importText($('pasteIn').value)};
 let reading=false;
 $('readB').onclick=async()=>{
   if(reading||!pages.length)return;vib();reading=true;
