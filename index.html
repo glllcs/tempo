@@ -927,7 +927,10 @@ function copyText(t){
   try{navigator.clipboard.writeText(t).then(done,fallback)}catch(e){fallback()}
 }
 function importText(t){
-  t=String(t||'').trim();if(!t){toast('Nada para importar');return}
+  t=String(t||'').trim();
+  if(/%[0-9A-Fa-f]{2}/.test(t)){try{t=decodeURIComponent(t.replace(/\+/g,' '))}catch(e){t=t.replace(/%20/gi,' ').replace(/%7C/gi,'|').replace(/%0A/gi,'\n')}}
+  t=t.replace(/\r/g,'').trim();
+  if(!t){toast('Nada para importar');return}
   const lines=t.split(/\n+/).map(l=>l.trim()).filter(Boolean);
   const meta=lines.find(l=>/\d+\/\d+/.test(l)&&/bpm|anac/i.test(l))||'';
   const body=lines.filter(l=>l!==meta&&!/^tempo:/i.test(l)).join(' | ');
