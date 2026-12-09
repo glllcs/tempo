@@ -141,6 +141,7 @@ body.rh main{height:100dvh;min-height:0}
 .ms.sel .num{background:var(--acc);color:#fff}
 .ms .hit{fill:transparent}
 .ms g.n.sel{color:var(--acc)}
+.ms .pn{fill:var(--ink)}
 .ms g.n.sel .hit{fill:color-mix(in srgb,var(--acc) 16%,transparent)}
 .ms.under .fill i{background:#e0a100}
 .ms.over .fill{background:#e5484d}.ms.over .fill i{background:#e5484d}
@@ -223,7 +224,7 @@ body.rh main{height:100dvh;min-height:0}
     <div class="bpmbox"><button id="rbm" aria-label="Mais lento">−</button><b id="rbpm">60<small>BPM</small></b><button id="rbp" aria-label="Mais rápido">+</button></div>
     <button class="play sm" id="rplay" aria-label="Tocar ritmo"><svg viewBox="0 0 24 24" id="rplayIco"></svg></button>
   </div>
-  <div class="chips" id="rtog"><button data-k="pulse">Pulso</button><button data-k="rsound">Ritmo</button><button data-k="train">Treinar</button></div>
+  <div class="chips" id="rtog"><button data-k="pulse">Pulso</button><button data-k="rsound">Ritmo</button><button data-k="notes">Notas</button><button data-k="train">Treinar</button></div>
   <button class="pad" id="pad" hidden aria-label="Bater o ritmo"><b id="padFb">●</b><span id="padSc">&nbsp;</span></button>
 </section>
 <div class="cnt" id="cnt"></div>
@@ -525,12 +526,13 @@ const EXAMPLES=[
 ];
 st.rmeter=st.rmeter||'4/4';st.ana=st.ana||0;st.rbpm=st.rbpm||60;
 
-st.pulse=st.pulse??1;st.rsound=st.rsound??1;st.train=st.train??0;st.rloop=st.rloop??1;
+st.pulse=st.pulse??1;st.notes=st.notes??1;st.rsound=st.rsound??1;st.train=st.train??0;st.rloop=st.rloop??1;
 function parse(str){
   const out=[];
   String(str).replace(/\|/g,' | ').split(/\s+/).filter(Boolean).forEach(t=>{
     if(t==='|'){if(out.length&&!out[out.length-1].b)out.push({b:1});return}
-    const m=t.match(/^(r?)([whqes])(\.?)(t?)(~?)$/);if(m)out.push({v:m[2],r:!!m[1],dot:!!m[3],tri:!!m[4],tie:!!m[5]});
+    const m=t.match(/^(r?)([whqes])(\.?)(t?)(~?)(?:@([A-Ga-g][#b♯♭]?-?\d(?:\+[A-Ga-g][#b♯♭]?-?\d)*))?(~?)$/);
+    if(m){const n={v:m[2],r:!!m[1],dot:!!m[3],tri:!!m[4],tie:!!(m[5]||m[7])};if(m[6]&&!n.r)n.p=m[6].replace(/♯/g,'#').replace(/♭/g,'b').replace(/^[a-g]/,c=>c.toUpperCase()).replace(/\+([a-g])/g,(x,c)=>'+'+c.toUpperCase());out.push(n)}
   });
   while(out.length&&out[out.length-1].b)out.pop();
   return out;
@@ -546,6 +548,9 @@ function loadRh(str){st.rhythm=parse(str);if(st.rhythm.length&&!st.rhythm.some(n
 const rm=()=>RMETERS.find(m=>m.k===st.rmeter)||RMETERS[2];
 const full=()=>rm().n*rm().b;
 const ticks=n=>n.tri?T[n.v]*2/3:T[n.v]*(n.dot?1.5:1);
+const PCN={C:0,D:2,E:4,F:5,G:7,A:9,B:11},SOLN={C:'Dó',D:'Ré',E:'Mi',F:'Fá',G:'Sol',A:'Lá',B:'Si'};
+function midiOf(x){const m=String(x).match(/^([A-G])([#b]?)(-?\d)$/);return m?(+m[3]+1)*12+PCN[m[1]]+(m[2]==='#'?1:m[2]==='b'?-1:0):null}
+function nameOf(p){if(!p)return'';const tops=p.split('+'),t=tops[tops.length-1].match(/^([A-G])([#b]?)/);return t?SOLN[t[1]]+(t[2]==='#'?'♯':t[2]==='b'?'♭':''):''}
 function layout(){
   const F=full(),out=[];let cur=null,g=0;
   st.rhythm.forEach((n,i)=>{
@@ -610,15 +615,18 @@ function measureSvg(m,mi){
   let tri='',run=[],sum=0;
   notes.forEach(o=>{if(o.n.tri){run.push(o);sum+=o.t;if(sum%24===0){const a=run[0].x,b=run[run.length-1].x+6;tri+=`<text x="${(a+b)/2}" y="${Y-L-6}" font-size="11" font-weight="700" text-anchor="middle" fill="currentColor">3</text>`;run=[];sum=0}}else{run=[];sum=0}});
   // ligaduras e contagem
-  const off=m.cap<full()?full()-m.cap:0,bt=rm().b;let ties='',cnt='';
+  const off=m.cap<full()?full()-m.cap:0,bt=rm().b,showN=!!st.notes&&st.rhythm.some(n=>n.p);let ties='',cnt='';
+  const named=notes.filter(o=>o.n.p&&!o.n.r);const crowd=showN&&named.some((o,k)=>named[k+1]&&named[k+1].x-o.x<27);let nk=0;
+  const cy=showN?(crowd?Y+52:Y+44):Y+30;
   notes.forEach((o,k)=>{
     if(o.n.tie&&!o.n.r){const nx=notes[k+1],x2=nx?nx.x-3:W-2;ties+=`<path d="M${o.x+3} ${Y+8}Q${(o.x+x2)/2} ${Y+17} ${x2} ${Y+8}" fill="none" stroke="currentColor" stroke-width="1.5"/>`}
     const prev=k?notes[k-1].n:(mi>0?lastOf(mi-1):null);
     if(o.n.r||(prev&&prev.tie&&!prev.r))return;
     const p=o.pos+off,r=p%bt,lb=r===0?String(p/bt+1):r===bt/2?'e':'·';
-    cnt+=`<text x="${o.x}" y="${Y+30}" font-size="11" text-anchor="middle" fill="var(--mute)">${lb}</text>`;
+    if(showN&&o.n.p){const yy=Y+26+(crowd&&nk%2?12:0);nk++;cnt+=`<text x="${o.x}" y="${yy}" font-size="10.5" font-weight="700" text-anchor="middle" class="pn">${nameOf(o.n.p)}</text>`}
+    cnt+=`<text x="${o.x}" y="${cy}" font-size="11" text-anchor="middle" fill="var(--mute)">${lb}</text>`;
   });
-  return `<svg viewBox="0 0 ${W} 92"><line x1="4" x2="${W-4}" y1="${Y}" y2="${Y}" stroke="var(--ring)" stroke-width="1.5"/><line x1="${W-3}" x2="${W-3}" y1="${Y-14}" y2="${Y+14}" stroke="var(--ring)" stroke-width="1.5"/>
+  return `<svg viewBox="0 0 ${W} ${cy+8}"><line x1="4" x2="${W-4}" y1="${Y}" y2="${Y}" stroke="var(--ring)" stroke-width="1.5"/><line x1="${W-3}" x2="${W-3}" y1="${Y-14}" y2="${Y+14}" stroke="var(--ring)" stroke-width="1.5"/>
   <g style="color:var(--ink)">${beams}${tri}${ties}</g>${notes.map((o,k)=>{const nx=notes[k+1],w=Math.max(20,Math.min(44,(nx?nx.x:W-6)-o.x+8));return `<g class="n${o.i===selN?' sel':''}" id="n${o.i}" data-i="${o.i}"><rect class="hit" x="${o.x-10}" y="6" width="${w}" height="86" rx="6"/>${glyph(o.n,o.x,Y,L,!beamed.has(o.i))}</g>`}).join('')}${cnt}</svg>`;
 }
 let LAY=[];
@@ -695,7 +703,7 @@ $('pal').onclick=e=>{
   const n={v:b.dataset.v,r:mods.r,dot:mods.dot&&!mods.tri,tri:mods.tri,tie:false};
   if(selN>=0){
     if(mods.ins){st.rhythm.splice(selN,0,n);selN++}
-    else st.rhythm[selN]=n;
+    else{const o=st.rhythm[selN];if(o.p&&!n.r)n.p=o.p;st.rhythm[selN]=n}
     const keep=selN;renderScore();selN=keep;markSel();checkMeasure(measureOf(selN));return}
   const lay=layout(),last=lay[lay.length-1];
   const closed=!last||last.used>=last.cap;
@@ -737,20 +745,28 @@ let rh1,rh2;function rHold(d){setR(st.rbpm+d);clearTimeout(rh1);clearInterval(rh
 ['pointerup','pointerleave','pointercancel'].forEach(ev=>{$('rbm').addEventListener(ev,()=>{clearTimeout(rh1);clearInterval(rh2)});$('rbp').addEventListener(ev,()=>{clearTimeout(rh1);clearInterval(rh2)})});
 
 // som de corda (Karplus-Strong)
-let pluckBuf=null;
+let pluckBuf=null;const pbufs={};
 function makePluck(f){
   const sr=ctx.sampleRate,len=Math.floor(sr*1.6),b=ctx.createBuffer(1,len,sr),d=b.getChannelData(0),N=Math.round(sr/f),ring=new Float32Array(N);
   for(let i=0;i<N;i++)ring[i]=Math.random()*2-1;
   let p=0;for(let i=0;i<len;i++){const nx=(p+1)%N,v=ring[p];d[i]=v*.5;ring[p]=.996*.5*(v+ring[nx]);p=nx}
   return b;
 }
-function pluck(t,dur){
+function pluck(t,dur,p){
+  if(st.notes&&p){const ms=p.split('+').map(midiOf).filter(x=>x!=null);if(ms.length){ms.forEach(m=>pluckOne(t,dur,m,ms.length));return}}
   if(!pluckBuf)pluckBuf=makePluck(196);
   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=pluckBuf;s.connect(g);g.connect(gain);
   g.gain.setValueAtTime(.9,t);g.gain.setTargetAtTime(0,t+Math.max(.05,dur*.92),.03);
   s.start(t);s.stop(t+dur+.3);
 }
 
+function pluckOne(t,dur,midi,k){
+  const m=Math.max(28,Math.min(96,midi-12));
+  if(!pbufs[m])pbufs[m]=makePluck(440*2**((m-69)/12));
+  const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=pbufs[m];s.connect(g);g.connect(gain);
+  const v=.9/Math.sqrt(k);g.gain.setValueAtTime(v,t);g.gain.setTargetAtTime(0,t+Math.max(.05,dur*.92),.03);
+  s.start(t);s.stop(t+dur+.3);
+}
 // reprodução
 const spt=b=>60/b/rm().b;
 let lastM=-1,rplaying=false,rtimer=null,rp=null,rvis=[],expect=[],passHits=0,passTotal=0;
@@ -765,7 +781,7 @@ function buildEvents(){
       const n=st.rhythm[o.i],prev=prevN(o.i);
       if(n.r||(prev&&prev.tie&&!prev.r))return;
       let d=o.t,j=o.i;while(st.rhythm[j]&&st.rhythm[j].tie){const k=nextIdx(j);if(k<0||st.rhythm[k].r)break;d+=ticks(st.rhythm[k]);j=k}
-      ev.push({t:base+o.pos,k:'n',i:o.i,d,m:mi});
+      ev.push({t:base+o.pos,k:'n',i:o.i,d,m:mi,p:n.p});
     });
     total+=m.len;
   }
@@ -784,7 +800,7 @@ function rschedule(){
     const e=list[rp.idx],t=rp.base+e.t*rp.spt;
     if(t>ctx.currentTime+.12)return;
     if(e.k==='c'){if(st.pulse||e.cnt)click(t,e.a,st.rsound?.55:1);if(e.cnt)rvis.push({t,cnt:e.cnt})}
-    else{if(st.rsound&&!st.train)pluck(t,e.d*rp.spt);else if(st.rsound&&st.train)pluck(t,e.d*rp.spt);
+    else{if(st.rsound)pluck(t,e.d*rp.spt,e.p);
       rvis.push({t,i:e.i,m:e.m,pass:rp.pass});if(st.train)expect.push({t,i:e.i,pass:rp.pass,done:false})}
     rp.idx++;
   }
@@ -855,7 +871,7 @@ function rframe(){
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 if(!Array.isArray(st.saved))st.saved=[];
 st.voice=st.voice||'top';
-const toTok=n=>n.b?'|':(n.r?'r':'')+n.v+(n.dot?'.':'')+(n.tri?'t':'')+(n.tie?'~':'');
+const toTok=n=>n.b?'|':(n.r?'r':'')+n.v+(n.dot?'.':'')+(n.tri?'t':'')+(n.tie?'~':'')+(n.p&&!n.r?'@'+n.p:'');
 function openSheet(){$('nameIn').value=st.rname||'';$('pasteBox').hidden=true;renderLib();renderOmr();$('sheet').hidden=false;requestAnimationFrame(()=>$('sheet').classList.add('open'))}
 function closeSheet(){$('sheet').classList.remove('open');setTimeout(()=>$('sheet').hidden=true,220)}
 $('openLib').onclick=()=>{vib();openSheet()};
@@ -945,7 +961,7 @@ const VOICE={top:'the MELODY: the top voice only (stems up in two-voice guitar w
   all:'the COMBINED rhythm: every attack in any voice. Each new onset in any voice starts a new note; its duration lasts until the next onset in any voice (or the barline).'};
 function prompt(){return `You are an expert music engraver reading photos of a printed score (pages are given in order; there may be repeated or overlapping photos — do not duplicate measures).
 Transcribe ONLY the rhythm of ${VOICE[st.voice]}
-Chords count as a single note. Ignore pitches, grace notes, fermatas, dynamics and fingering. Do not expand repeat signs or D.C./D.S.; write measures once, in printed order.
+Chords count as a single note. Ignore grace notes, fermatas, dynamics and fingering. Do not expand repeat signs or D.C./D.S.; write measures once, in printed order.
 
 Return ONLY a JSON object, no prose:
 {"title": string|null, "meter": "2/4"|"3/4"|"4/4"|"5/4"|"2/2"|"3/8"|"6/8"|"9/8"|"12/8", "anacrusis_beats": integer, "tempo_bpm": integer|null, "measures": [string, ...], "uncertain": [integer, ...]}
@@ -953,6 +969,7 @@ Return ONLY a JSON object, no prose:
 Rhythm token grammar, tokens separated by spaces, one string per measure:
 w=whole, h=half, q=quarter, e=eighth, s=sixteenth.
 Prefix r = rest (rq = quarter rest). Suffix . = dotted (q. = dotted quarter). Suffix t = triplet member (et et et = eighth-note triplet; qt qt qt = quarter-note triplet). Suffix ~ = tied to the next note (q~ then q).
+Pitch: append @ and the written pitch to every non-rest note, in scientific notation (C4 = middle C; write guitar music as written, do not transpose): q@E4, e.@F#3, h~@Bb2. Apply the key signature and accidentals (accidentals last until the barline; ties carry them). For a chord (several notes struck together in the transcribed voice or voices) join pitches lowest first with +: q@A2+E3+C#4. Rests never have a pitch.
 Common time C = "4/4"; cut time = "2/2".
 Every measure must add up exactly to the time signature. If the piece starts with a pickup, set anacrusis_beats to its length in beats of the meter (eighths for x/8) and make it measures[0] with that length; otherwise 0.
 tempo_bpm: only if a metronome mark is printed, else null. uncertain: 1-based indexes into measures you could not read well (give your best guess anyway).`}
@@ -968,7 +985,7 @@ async function askClaude(){
   const key=(st.apikey||'').trim();if(!key)throw new Error('Informe a chave da API');
   const b64=await Promise.all(pages.map(p=>new Promise(ok=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]);fr.readAsDataURL(p.blob)})));
   const res=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-    body:JSON.stringify({model:'claude-opus-5-5',max_tokens:12000,messages:[{role:'user',content:[...b64.map(d=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:d}})),{type:'text',text:prompt()}]}]})});
+    body:JSON.stringify({model:'claude-opus-5-5',max_tokens:16000,messages:[{role:'user',content:[...b64.map(d=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:d}})),{type:'text',text:prompt()}]}]})});
   const j=await res.json().catch(()=>({}));
   if(!res.ok)throw new Error(res.status===401?'Chave da API inválida':(j.error?.message||'Erro '+res.status));
   return (j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('');
